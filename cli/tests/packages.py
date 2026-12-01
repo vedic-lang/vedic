@@ -1,4 +1,4 @@
-"""Exercise the real CLI and Git offline, including the index trust boundary."""
+"""Exercise the CLI against loopback HTTP and local Git package sources."""
 
 import os
 import sys
@@ -6,9 +6,27 @@ import tempfile
 import unittest
 import subprocess
 import concurrent.futures
+import functools
+import http.server
+import threading
 from pathlib import Path
 
 CLI = Path(sys.argv.pop(1)).resolve()
+
+
+class IndexHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.path == "/v1/packages/redirected.toml":
+            self.send_response(302)
+            self.send_header("Location", "/v1/packages/ganita.toml")
+            self.end_headers()
+        elif self.path == "/v1/packages/unavailable.toml":
+            self.send_error(503)
+        else:
+            super().do_GET()
 
 
 class Packages(unittest.TestCase):
@@ -27,8 +45,16 @@ class Packages(unittest.TestCase):
             GIT_ALLOW_PROTOCOL="file",
             VEDIC_INSTALL=str(self.store.parent),
         )
-        self.index = self.repo("index", "vedic-lang/package-index")
-        (self.index / "packages").mkdir()
+        self.index = self.root / "index"
+        (self.index / "v1/packages").mkdir(parents=True)
+        handler = functools.partial(IndexHandler, directory=self.index)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join)
+        self.addCleanup(server.shutdown)
+        self.env.update(VEDIC_TEST_INDEX_ADDR=f"127.0.0.1:{server.server_port}", NO_PROXY="127.0.0.1")
 
     def git(self, path, *args):
         return subprocess.check_output(
@@ -71,12 +97,11 @@ class Packages(unittest.TestCase):
         return p
 
     def publish(self, name, revision, version="1.0.0"):
-        entry = self.index / "packages" / f"{name}.toml"
+        entry = self.index / "v1/packages" / f"{name}.toml"
         if not entry.exists():
             entry.write_text(f'repository = "example/{name}"\n[releases]\n')
         with entry.open("a") as f:
             f.write(f'"{version}" = "{revision}"\n')
-        self.commit(self.index)
 
     def cli(self, *args, cwd=None, status=0):
         result = subprocess.run(
@@ -160,7 +185,7 @@ class Packages(unittest.TestCase):
         lib = self.library("ganita", "")
         sha = self.commit(lib)
         self.publish("ganita", sha)
-        entry = self.index / "packages/ganita.toml"
+        entry = self.index / "v1/packages/ganita.toml"
         original = entry.read_text()
         for invalid, message in [
             (
@@ -171,7 +196,6 @@ class Packages(unittest.TestCase):
             (original.replace("1.0.0", "1.0.1"), "manifest does not match"),
         ]:
             entry.write_text(invalid)
-            self.commit(self.index)
             self.assertIn(message, self.cli("install", "ganita", status=1).stderr)
             self.assertFalse(self.manifest.exists())
 
@@ -189,11 +213,23 @@ class Packages(unittest.TestCase):
             "symlink",
         )
         entry.write_text(original.replace(sha, self.git(lib, "rev-parse", "HEAD")))
-        self.commit(self.index)
         self.assertIn(
             "regular source file", self.cli("install", "ganita", status=1).stderr
         )
         self.assertFalse(self.manifest.exists())
+
+    def test_reject_http_errors_redirects_and_oversized_metadata(self):
+        self.publish("ganita", self.commit(self.library("ganita", "")))
+        (self.index / "v1/packages/oversized.toml").write_bytes(b"#" * (1024 * 1024 + 1))
+        for name, message in [
+            ("redirected", "302"),
+            ("unavailable", "503"),
+            ("oversized", "Could not read the Vedic index entry"),
+        ]:
+            with self.subTest(name=name):
+                self.assertIn(message, self.cli("install", name, status=1).stderr)
+                self.assertFalse(self.manifest.exists())
+                self.assertFalse((self.store / "ganita/1.0.0").exists())
 
     def test_dependency_cycle_is_reported_without_committing_partial_state(self):
         a = self.library("alpha", "", '[dependencies]\nbeta = "1.0.0"\n')

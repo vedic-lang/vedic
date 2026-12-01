@@ -8,6 +8,7 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process;
 use std::process::Command;
+use std::time::Duration;
 
 use fs2::FileExt;
 use semver::Version;
@@ -25,7 +26,8 @@ use vedic_core::packages::release_version;
 use vedic_core::packages::reserved_filename;
 use vedic_core::packages::store;
 
-const INDEX_URL: &str = "https://github.com/vedic-lang/package-index.git";
+const INDEX_URL: &str = "https://vedic-lang.github.io/package-index/v1/packages";
+const MAX_LISTING_BYTES: u64 = 1024 * 1024;
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 pub fn run(args: &[String]) {
@@ -94,11 +96,31 @@ struct Listing {
 }
 
 impl Listing {
-    fn read(index: &Path, name: &str) -> Result<Self> {
+    fn read(agent: &ureq::Agent, index: &str, name: &str) -> Result<Self> {
         check_name(name)?;
-        let path = format!("HEAD:packages/{name}.toml");
-        let data = git(index, &["show", &path])
-            .map_err(|_| format!("Package '{name}' is missing from the Vedic index"))?;
+        let url = format!("{index}/{name}.toml");
+        let mut response = match agent.get(&url).call() {
+            Ok(response) if response.status().as_u16() == 200 => response,
+            Err(ureq::Error::StatusCode(404)) => {
+                return Err(format!("Package '{name}' is missing from the Vedic index").into());
+            }
+            Ok(response) => {
+                return Err(
+                    format!("Unexpected index status for {name}: {}", response.status()).into(),
+                );
+            }
+            Err(error) => {
+                return Err(
+                    format!("Could not fetch the Vedic index entry for {name}: {error}").into(),
+                );
+            }
+        };
+        let data = response
+            .body_mut()
+            .with_config()
+            .limit(MAX_LISTING_BYTES)
+            .read_to_vec()
+            .map_err(|error| format!("Could not read the Vedic index entry for {name}: {error}"))?;
         let doc = std::str::from_utf8(&data)?.parse::<DocumentMut>()?;
         let repo = doc
             .get("repository")
@@ -108,7 +130,8 @@ impl Listing {
         let table = doc
             .get("releases")
             .and_then(Item::as_table)
-            .ok_or("Missing [releases] in index entry")?;
+            .filter(|releases| !releases.is_empty())
+            .ok_or("Missing or empty [releases] in index entry")?;
         let mut releases = BTreeMap::new();
         for (key, item) in table {
             let sha = item
@@ -185,40 +208,51 @@ fn verify_library(path: &Path, name: &str, version: &Version) -> Result<BTreeMap
 }
 
 struct Installer {
-    index: TempDir,
+    agent: ureq::Agent,
+    index: String,
+    listings: BTreeMap<String, Listing>,
     root: PathBuf,
     installed: BTreeSet<(String, Version)>,
     visiting: BTreeSet<(String, Version)>,
 }
 
+fn index_url() -> String {
+    // Fixture builds can address a loopback server. Release builds always use the official HTTPS API.
+    #[cfg(all(debug_assertions, feature = "package-index-test"))]
+    if let Some(address) = env::var("VEDIC_TEST_INDEX_ADDR")
+        .ok()
+        .and_then(|value| value.parse::<std::net::SocketAddr>().ok())
+        .filter(|address| address.ip().is_loopback())
+    {
+        return format!("http://{address}/v1/packages");
+    }
+    INDEX_URL.into()
+}
+
 impl Installer {
-    fn new(root: PathBuf) -> Result<Self> {
-        let index = TempDir::new()?;
-        git(
-            index.path(),
-            &[
-                "clone",
-                "--bare",
-                "--template=",
-                "--depth=1",
-                "--single-branch",
-                "--branch",
-                "main",
-                "--",
-                INDEX_URL,
-                ".",
-            ],
-        )?;
-        Ok(Self {
+    fn new(root: PathBuf) -> Self {
+        let index = index_url();
+        let config = ureq::Agent::config_builder()
+            .https_only(index.starts_with("https://"))
+            .max_redirects(0)
+            .timeout_global(Some(Duration::from_secs(20)))
+            .build();
+        Self {
+            agent: ureq::Agent::new_with_config(config),
             index,
+            listings: BTreeMap::new(),
             root,
             installed: BTreeSet::new(),
             visiting: BTreeSet::new(),
-        })
+        }
     }
 
     fn ensure(&mut self, name: &str, requested: Option<&Version>) -> Result<Version> {
-        let listing = Listing::read(self.index.path(), name)?;
+        if !self.listings.contains_key(name) {
+            let listing = Listing::read(&self.agent, &self.index, name)?;
+            self.listings.insert(name.into(), listing);
+        }
+        let listing = &self.listings[name];
         let (version, revision) = match requested {
             Some(v) => listing.releases.get_key_value(v),
             None => listing.releases.last_key_value(),
@@ -229,9 +263,10 @@ impl Installer {
                 requested.map_or_else(|| "latest".into(), ToString::to_string)
             )
         })?;
+        let version = version.clone();
         let key = (name.to_owned(), version.clone());
         if self.installed.contains(&key) {
-            return Ok(version.clone());
+            return Ok(version);
         }
         if !self.visiting.insert(key.clone()) {
             return Err(format!("Circular package dependency at {name} {version}").into());
@@ -270,7 +305,7 @@ impl Installer {
             Some(temp)
         };
         let source = staging.as_ref().map_or(destination.as_path(), |d| d.path());
-        for (dep, pin) in verify_library(source, name, version)? {
+        for (dep, pin) in verify_library(source, name, &version)? {
             self.ensure(&dep, Some(&pin))?;
         }
         if let Some(temp) = staging {
@@ -306,7 +341,7 @@ fn install(name: Option<&str>) -> Result<()> {
         println!("No dependencies to install.");
         return Ok(());
     }
-    let mut installer = Installer::new(root)?;
+    let mut installer = Installer::new(root);
     if let Some(name) = name {
         let version = installer.ensure(name, None)?;
         let path = project.unwrap_or_else(|| cwd.join("vedic.toml"));

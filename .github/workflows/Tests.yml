@@ -34,4 +34,6 @@ jobs:
               run: python tools -bt
 
             - name: Test installs and package imports with local Git repositories
-              run: python cli/tests/packages.py target/release/vedic
+              run: |
+                  cargo build --locked --bin vedic --features package-index-test
+                  python cli/tests/packages.py target/debug/vedic
