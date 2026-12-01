@@ -1,6 +1,6 @@
 [package]
 name = "vedic"
-version = "3.1.0"
+version = "3.1.1"
 authors = ["Pt. Prashant Tripathi <ptprashanttripathi@outlook.com>"]
 edition = "2021"
 description = "A Sanskrit programming language interpreter written in Rust"
@@ -15,7 +15,7 @@ fs2 = "0.4"
 semver = "1"
 toml_edit = "0.22"
 vedic-core = { path = "../core" }
-ureq = { version = "3", default-features = false, features = ["rustls"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1"

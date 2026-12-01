@@ -1,6 +1,6 @@
 [package]
 name = "vedic-wasm"
-version = "3.1.0"
+version = "3.1.1"
 authors = ["Pt. Prashant Tripathi <ptprashanttripathi@outlook.com>"]
 edition = "2021"
 
