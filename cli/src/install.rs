@@ -234,6 +234,11 @@ impl Installer {
         let index = index_url();
         let config = ureq::Agent::config_builder()
             .https_only(index.starts_with("https://"))
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                    .build(),
+            )
             .max_redirects(0)
             .timeout_global(Some(Duration::from_secs(20)))
             .build();
