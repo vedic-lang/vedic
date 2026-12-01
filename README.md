@@ -61,7 +61,7 @@ vedic --version
 
 ### Install a Vedic library (development CLI)
 
-With Git installed, run `vedic install ganita` from your project to add the indexed Ganita release to `vedic.toml`. Import it with `आवाहन "pkg:ganita";`. Running `vedic install` restores the exact versions recorded by a project.
+With Git installed, run `vedic install ganita` from your project to add the indexed Ganita release to `vedic.toml`. The CLI reads package metadata from the static HTTPS index and uses Git to fetch the approved source commit. Import it with `आवाहन "pkg:ganita";`. Running `vedic install` restores the exact versions recorded by a project.
 
 Packages are installed once per user. New packages and releases are submitted by pull request to the [Vedic package index](https://github.com/vedic-lang/package-index). See the [import guide](https://vedic-lang.github.io/import) for a two-line example.
 
