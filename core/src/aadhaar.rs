@@ -30,6 +30,7 @@ pub struct Aadhaar {
     vaishvik: Smrti,
     gyaatmaans: Vec<GcRef<GyaatMaan>>,
     prarambhkarta_string: GcRef<Vakya>,
+    prarambhit: bool,
 }
 
 impl Default for Aadhaar {
@@ -59,10 +60,18 @@ impl Aadhaar {
             vaishvik: Smrti::new(),
             gyaatmaans: Vec::with_capacity(Aadhaar::ADHIKTAM_RASHI),
             prarambhkarta_string,
+            prarambhit: false,
         }
     }
 
+    /// Defines the mool sutras and anchors the rashi. Safe to call more than once;
+    /// vyakhyati calls it automatically if it was not called.
     pub fn prarambha(&mut self) {
+        if self.prarambhit {
+            self.rashi_truncate(0);
+            return;
+        }
+        self.prarambhit = true;
         self.define_mool("वद", MoolSutra::vad());
         self.define_mool("पठन", MoolSutra::pathana());
         self.define_mool("समय", MoolSutra::samay());
@@ -77,6 +86,9 @@ impl Aadhaar {
     }
 
     pub fn vyakhyati(&mut self, sc: Sourcecode) -> Result<(), Dosa> {
+        // Each top-level run starts from an empty rashi anchored at self's current
+        // address, so a moved Aadhaar or a missing prarambha() cannot leave a stale pointer.
+        self.prarambha();
         let sutra = Parser::parse(sc, &mut self.gc)?;
         self.push(Mulya::Sutra(sutra));
         let utsarga = self.alloc(Utsarga::new(sutra));
@@ -87,8 +99,9 @@ impl Aadhaar {
             // Unwind so that a REPL session can keep evaluating after a runtime dosa.
             self.close_gyaatmaans(0);
             self.kul_kosha = 0;
-            self.rashi_truncate(0);
         }
+        // Drop the top-level sutra, which Phala leaves on the rashi.
+        self.rashi_truncate(0);
         result
     }
 
