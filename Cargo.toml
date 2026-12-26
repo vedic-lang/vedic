@@ -6,7 +6,7 @@ default-members = ["cli", "core"]
 [workspace.metadata]
 name = "vedic"
 version = "3.1.1"
-authors = ["Pt. Prashant Tripathi <ptprashanttripathi@outlook.com>"]
+authors = ["Pt. Prashant Tripathi <PtPrashantTripathi@outlook.com>"]
 edition = "2021"
 description = "A Sanskrit programming language interpreter written in Rust"
 license = "MIT"
