@@ -661,7 +661,7 @@ checksum = "b8c0a043c9540bae7c578c88f91dda8bd82e59ae27c21baca69c8b191aaf5a6e"
 
 [[package]]
 name = "vedic"
-version = "3.1.1"
+version = "3.1.2"
 dependencies = [
  "fs2",
  "semver",
@@ -674,7 +674,7 @@ dependencies = [
 
 [[package]]
 name = "vedic-core"
-version = "3.1.1"
+version = "3.1.2"
 dependencies = [
  "js-sys",
  "mimalloc",
@@ -688,7 +688,7 @@ dependencies = [
 
 [[package]]
 name = "vedic-wasm"
-version = "3.1.1"
+version = "3.1.2"
 dependencies = [
  "vedic-core",
  "wasm-bindgen",
