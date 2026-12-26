@@ -76,6 +76,16 @@ vedic format path/to/file.ved
 vedic format path/to/examples
 ```
 
+Start the interactive REPL with `vedic -r`. Variables and functions stay defined between lines, a runtime error does not end the session, and `#exit` (or `#निर्गम`, or end of input) leaves it:
+
+```bash
+$ vedic -r
+> मान क = ५;
+> वद(क + १);
+६
+> #exit
+```
+
 ## 📊 Benchmarks
 
 <p align="center"><a href="https://vedic-lang.github.io/benchmarks"><img alt="Vedic" src="https://github.com/vedic-lang/vedic/blob/main/benchmarks/benchmarks.png" width="600vw"></a></p>

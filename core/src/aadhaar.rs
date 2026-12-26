@@ -82,7 +82,14 @@ impl Aadhaar {
         let utsarga = self.alloc(Utsarga::new(sutra));
         self.kosha[self.kul_kosha] = Kosha::new(utsarga, 0);
         self.kul_kosha += 1;
-        self.run()
+        let result = self.run();
+        if result.is_err() {
+            // Unwind so that a REPL session can keep evaluating after a runtime dosa.
+            self.close_gyaatmaans(0);
+            self.kul_kosha = 0;
+            self.rashi_truncate(0);
+        }
+        result
     }
 
     fn push(&mut self, v: Mulya) {

@@ -102,6 +102,7 @@ pub fn run_file(path: &str) {
 
 pub fn repl() {
     let mut aadhaar = Aadhaar::new();
+    aadhaar.prarambha();
     println!(
         "Welcome to Vedic v{}
 REPL session
@@ -114,9 +115,13 @@ REPL session
         print!("> ");
         io::stdout().flush().unwrap();
         let mut line = String::new();
-        io::stdin()
+        let bytes_read = io::stdin()
             .read_line(&mut line)
             .expect("Unable to read line from the REPL");
+        if bytes_read == 0 {
+            println!();
+            break;
+        }
         match line.trim() {
             "#निर्गम" | "#exit" => {
                 println!("Exiting the REPL...");
