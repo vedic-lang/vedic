@@ -1,1 +1,16 @@
 * text=auto eol=lf
+
+# Store binary assets directly, never through Git LFS. GitHub Pages, raw URLs
+# and actions/checkout serve LFS pointer files as-is, which breaks the README
+# images and the Windows installer bitmaps. These rules override any global
+# LFS rules a contributor's machine may have.
+*.png   binary -filter
+*.jpg   binary -filter
+*.jpeg  binary -filter
+*.gif   binary -filter
+*.ico   binary -filter
+*.bmp   binary -filter
+*.ttf   binary -filter
+*.woff  binary -filter
+*.woff2 binary -filter
+*.wasm  binary -filter
