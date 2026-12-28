@@ -121,5 +121,4 @@ This project is [MIT](https://github.com/vedic-lang/vedic/blob/main/LICENSE) lic
 
 _Developed with ❤️ in India 🇮🇳_
 
-
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fvedic-lang%2Fvedic.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Fvedic-lang%2Fvedic?ref=badge_large)
+<!-- [![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fvedic-lang%2Fvedic.svg?type=large)](https://app.fossa.com/projects/git%2Bgithub.com%2Fvedic-lang%2Fvedic?ref=badge_large) -->
