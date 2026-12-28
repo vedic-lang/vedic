@@ -1,0 +1,20 @@
+# .आगम with several values appends them in call order
+मान ल = [];
+ल.आगम("क", "ख");
+वद(ल); # expect: [क, ख]
+
+ल.आगम("ग", "घ", "ङ");
+वद(ल); # expect: [क, ख, ग, घ, ङ]
+वद(कुल(ल)); # expect: ५
+
+# a single value still works, and .निर्गम takes the last one out
+ल.आगम(१);
+वद(ल); # expect: [क, ख, ग, घ, ङ, १]
+वद(ल.निर्गम()); # expect: १
+वद(ल.निर्गम()); # expect: ङ
+
+# indexing follows the same order
+मान म = [];
+म.आगम("प्रथम", "द्वितीय");
+वद(म[०]); # expect: प्रथम
+वद(म[१]); # expect: द्वितीय

@@ -1,0 +1,7 @@
+# कुल counts characters (Unicode scalar values), not UTF-8 bytes
+वद(कुल("नमस्ते")); # expect: ६
+वद(कुल("राम")); # expect: ३
+वद(कुल("वेदिक भाषा")); # expect: १०
+वद(कुल("क")); # expect: १
+वद(कुल("abc")); # expect: ३
+वद(कुल("नमस्ते") == ६); # expect: सत्य
