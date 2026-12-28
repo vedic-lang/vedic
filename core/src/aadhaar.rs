@@ -622,10 +622,13 @@ impl Aadhaar {
         } else if let Mulya::Suchi(mut list) = adatr {
             match name.deref().s.as_str() {
                 "आगम" => {
+                    // arguments come off the stack last-first; append them in call order
+                    let mut vals = Vec::with_capacity(arg_count);
                     for _i in 0..arg_count {
-                        let val = self.pop();
-                        list.mulyas.push(val);
+                        vals.push(self.pop());
                     }
+                    vals.reverse();
+                    list.mulyas.extend(vals);
                 }
                 "निर्गम" => {
                     if arg_count == 0 {

@@ -10,7 +10,8 @@ pub fn kul(aadhaar: &mut Aadhaar, from: usize) -> Result<Mulya, Dosa> {
     let arg = args.first();
     if let Some(val) = arg {
         match val {
-            Mulya::Vakya(string) => Ok(Mulya::Ank(string.s.len() as f64)),
+            // count characters, not UTF-8 bytes: कुल("नमस्ते") is ६, not १८
+            Mulya::Vakya(string) => Ok(Mulya::Ank(string.s.chars().count() as f64)),
             Mulya::Suchi(id) => Ok(Mulya::Ank(id.length() as f64)),
             val => {
                 Err(aadhaar
