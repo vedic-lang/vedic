@@ -15,7 +15,8 @@
 	<a href='https://ko-fi.com/PtPrashantTripathi' target='_blank'>
         <img height='23' width="100" src='https://cdn.ko-fi.com/cdn/kofi3.png?v=2' alt='Buy Coffee for PtPrashantTripathi' />
     </a>
-<!-- <a href="https://app.fossa.com/projects/git%2Bgithub.com%2Fvedic-lang%2Fvedic?ref=badge_shield" alt="FOSSA Status"><img src="https://app.fossa.com/api/projects/git%2Bgithub.com%2Fvedic-lang%2Fvedic.svg?type=shield"/></a> -->
+    <a href="https://app.fossa.com/projects/git%2Bgithub.com%2Fvedic-lang%2Fvedic?ref=badge_shield" alt="FOSSA Status"><img src="https://app.fossa.com/api/projects/git%2Bgithub.com%2Fvedic-lang%2Fvedic.svg?type=shield"/></a>
+    <a href="https://www.bestpractices.dev/projects/19136"><img src="https://www.bestpractices.dev/projects/19136/badge"></a>
 	<a href="https://www.buymeacoffee.com/ptprashant09" target="_blank">
         <img src="https://cdn.buymeacoffee.com/buttons/default-orange.png" alt="Buy Me A Coffee" height="23" width="100" style="border-radius:1px" />
     </a>

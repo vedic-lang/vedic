@@ -4,11 +4,11 @@ import os
 import sys
 import tempfile
 import unittest
-import subprocess
-import concurrent.futures
 import functools
-import http.server
 import threading
+import subprocess
+import http.server
+import concurrent.futures
 from pathlib import Path
 
 CLI = Path(sys.argv.pop(1)).resolve()
@@ -54,7 +54,10 @@ class Packages(unittest.TestCase):
         self.addCleanup(server.server_close)
         self.addCleanup(thread.join)
         self.addCleanup(server.shutdown)
-        self.env.update(VEDIC_TEST_INDEX_ADDR=f"127.0.0.1:{server.server_port}", NO_PROXY="127.0.0.1")
+        self.env.update(
+            VEDIC_TEST_INDEX_ADDR=f"127.0.0.1:{server.server_port}",
+            NO_PROXY="127.0.0.1",
+        )
 
     def git(self, path, *args):
         return subprocess.check_output(
@@ -220,7 +223,9 @@ class Packages(unittest.TestCase):
 
     def test_reject_http_errors_redirects_and_oversized_metadata(self):
         self.publish("ganita", self.commit(self.library("ganita", "")))
-        (self.index / "v1/packages/oversized.toml").write_bytes(b"#" * (1024 * 1024 + 1))
+        (self.index / "v1/packages/oversized.toml").write_bytes(
+            b"#" * (1024 * 1024 + 1)
+        )
         for name, message in [
             ("redirected", "302"),
             ("unavailable", "503"),
