@@ -104,6 +104,12 @@ $ vedic -r
 
 [Github](https://github.com/PtPrashantTripathi) · [Twitter](https://twitter.com/ptprashant09) · [LinkedIn](https://www.linkedin.com/in/PtPrashantTripathi/)
 
+## 💬 Feedback
+
+Report bugs or request enhancements via [GitHub Issues](https://github.com/vedic-lang/vedic/issues).
+
+Start a conversation on [GitHub Discussions](https://github.com/vedic-lang/vedic/discussions).
+
 ## 🤝 Contributing
 
 Contributions, issues and feature requests are welcome!<br />Feel free to check [Contributing Guide](https://github.com/vedic-lang/vedic/blob/main/CONTRIBUTING.md).
@@ -115,7 +121,7 @@ Give a ⭐️ if this project helped you!
 ## 📝 License
 
 Copyright © 2022 [Pt. Prashant Tripathi](https://github.com/PtPrashantTripathi).<br />
-This project is [MIT](https://github.com/vedic-lang/vedic/blob/main/LICENSE) licensed.
+This project is licensed under the [GNU Affero General Public License v3.0 (AGPL-3.0)](./LICENSE).
 
 ---
 
