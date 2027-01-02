@@ -10,6 +10,7 @@ unicode-width = "0.2"
 semver = "1"
 toml_edit = "0.22"
 mimalloc = { version = "0.1.39", default-features = false }
+unicode-normalization = "0.1"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 js-sys = "0.3"

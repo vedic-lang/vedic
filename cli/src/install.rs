@@ -8,9 +8,12 @@ use std::path::Path;
 use std::path::PathBuf;
 use std::process;
 use std::process::Command;
+use std::rc::Rc;
 use std::time::Duration;
 
 use fs2::FileExt;
+use percent_encoding::utf8_percent_encode;
+use percent_encoding::CONTROLS;
 use semver::Version;
 use tempfile::NamedTempFile;
 use tempfile::TempDir;
@@ -20,11 +23,13 @@ use toml_edit::Item;
 use toml_edit::Table;
 use vedic_core::packages::check_name;
 use vedic_core::packages::dependencies;
+use vedic_core::packages::installed_alias;
 use vedic_core::packages::manifest_path;
 use vedic_core::packages::read_manifest;
 use vedic_core::packages::release_version;
 use vedic_core::packages::reserved_filename;
 use vedic_core::packages::store;
+use vedic_core::packages::ALIAS_DIR;
 
 const INDEX_URL: &str = "https://vedic-lang.github.io/package-index/v1/packages";
 const MAX_LISTING_BYTES: u64 = 1024 * 1024;
@@ -91,37 +96,58 @@ fn valid_repository(repo: &str) -> bool {
 }
 
 struct Listing {
+    name: String,
+    aliases: BTreeSet<String>,
     repo: String,
     releases: BTreeMap<Version, String>,
 }
 
+fn index_entry(agent: &ureq::Agent, index: &str, name: &str) -> Result<DocumentMut> {
+    check_name(name)?;
+    let segment = utf8_percent_encode(name, CONTROLS);
+    let url = format!("{index}/{segment}.toml");
+    let mut response = match agent.get(&url).call() {
+        Ok(response) if response.status().as_u16() == 200 => response,
+        Err(ureq::Error::StatusCode(404)) => {
+            return Err(format!("Package '{name}' is missing from the Vedic index").into());
+        }
+        Ok(response) => {
+            return Err(
+                format!("Unexpected index status for {name}: {}", response.status()).into(),
+            );
+        }
+        Err(error) => {
+            return Err(
+                format!("Could not fetch the Vedic index entry for {name}: {error}").into(),
+            );
+        }
+    };
+    let data = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_LISTING_BYTES)
+        .read_to_vec()
+        .map_err(|error| format!("Could not read the Vedic index entry for {name}: {error}"))?;
+    Ok(std::str::from_utf8(&data)?.parse()?)
+}
+
 impl Listing {
-    fn read(agent: &ureq::Agent, index: &str, name: &str) -> Result<Self> {
-        check_name(name)?;
-        let url = format!("{index}/{name}.toml");
-        let mut response = match agent.get(&url).call() {
-            Ok(response) if response.status().as_u16() == 200 => response,
-            Err(ureq::Error::StatusCode(404)) => {
-                return Err(format!("Package '{name}' is missing from the Vedic index").into());
+    fn parse(name: &str, doc: &DocumentMut) -> Result<Self> {
+        if doc.contains_key("canonical") {
+            return Err(format!("Expected a canonical index entry for {name}").into());
+        }
+        let mut aliases = BTreeSet::new();
+        if let Some(item) = doc.get("aliases") {
+            for alias in item.as_array().ok_or("Expected aliases to be an array")? {
+                let alias = alias
+                    .as_str()
+                    .ok_or("Expected a package alias to be a string")?;
+                check_name(alias)?;
+                if alias == name || !aliases.insert(alias.to_owned()) {
+                    return Err(format!("Duplicate package name in index entry for {name}").into());
+                }
             }
-            Ok(response) => {
-                return Err(
-                    format!("Unexpected index status for {name}: {}", response.status()).into(),
-                );
-            }
-            Err(error) => {
-                return Err(
-                    format!("Could not fetch the Vedic index entry for {name}: {error}").into(),
-                );
-            }
-        };
-        let data = response
-            .body_mut()
-            .with_config()
-            .limit(MAX_LISTING_BYTES)
-            .read_to_vec()
-            .map_err(|error| format!("Could not read the Vedic index entry for {name}: {error}"))?;
-        let doc = std::str::from_utf8(&data)?.parse::<DocumentMut>()?;
+        }
         let repo = doc
             .get("repository")
             .and_then(Item::as_str)
@@ -145,6 +171,8 @@ impl Listing {
             releases.insert(release_version(key)?, sha.to_owned());
         }
         Ok(Self {
+            name: name.into(),
+            aliases,
             repo: repo.into(),
             releases,
         })
@@ -210,7 +238,7 @@ fn verify_library(path: &Path, name: &str, version: &Version) -> Result<BTreeMap
 struct Installer {
     agent: ureq::Agent,
     index: String,
-    listings: BTreeMap<String, Listing>,
+    listings: BTreeMap<String, Rc<Listing>>,
     root: PathBuf,
     installed: BTreeSet<(String, Version)>,
     visiting: BTreeSet<(String, Version)>,
@@ -252,12 +280,65 @@ impl Installer {
         }
     }
 
-    fn ensure(&mut self, name: &str, requested: Option<&Version>) -> Result<Version> {
-        if !self.listings.contains_key(name) {
-            let listing = Listing::read(&self.agent, &self.index, name)?;
-            self.listings.insert(name.into(), listing);
+    fn listing(&mut self, name: &str) -> Result<Rc<Listing>> {
+        if let Some(listing) = self.listings.get(name) {
+            return Ok(Rc::clone(listing));
         }
-        let listing = &self.listings[name];
+        let entry = index_entry(&self.agent, &self.index, name)?;
+        let listing = if let Some(item) = entry.get("canonical") {
+            let target = item.as_str().ok_or("Expected a canonical package name")?;
+            check_name(target)?;
+            if target == name {
+                return Err(format!("Package alias {name} refers to itself").into());
+            }
+            let listing = if let Some(cached) = self.listings.get(target) {
+                Rc::clone(cached)
+            } else {
+                let entry = index_entry(&self.agent, &self.index, target)?;
+                Rc::new(Listing::parse(target, &entry)?)
+            };
+            if listing.name != target || !listing.aliases.contains(name) {
+                return Err(
+                    format!("The index does not declare {name} as an alias for {target}").into(),
+                );
+            }
+            self.listings.insert(target.into(), Rc::clone(&listing));
+            listing
+        } else {
+            Rc::new(Listing::parse(name, &entry)?)
+        };
+        self.listings.insert(name.into(), Rc::clone(&listing));
+        Ok(listing)
+    }
+
+    fn remember_aliases(&self, listing: &Listing) -> Result<()> {
+        for alias in &listing.aliases {
+            match installed_alias(&self.root, alias)? {
+                Some(canonical) if canonical == listing.name => continue,
+                Some(_) => {
+                    return Err(format!(
+                        "Installed package alias {alias} points to another package"
+                    )
+                    .into())
+                }
+                None => {}
+            }
+            let directory = self.root.join(ALIAS_DIR);
+            fs::create_dir_all(&directory)?;
+            let mut output = NamedTempFile::new_in(&directory)?;
+            output.write_all(listing.name.as_bytes())?;
+            output.persist_noclobber(directory.join(alias))?;
+        }
+        Ok(())
+    }
+
+    fn ensure(
+        &mut self,
+        name: &str,
+        requested: Option<&Version>,
+    ) -> Result<(Rc<Listing>, Version)> {
+        let listing = self.listing(name)?;
+        let name = listing.name.as_str();
         let (version, revision) = match requested {
             Some(v) => listing.releases.get_key_value(v),
             None => listing.releases.last_key_value(),
@@ -271,7 +352,7 @@ impl Installer {
         let version = version.clone();
         let key = (name.to_owned(), version.clone());
         if self.installed.contains(&key) {
-            return Ok(version);
+            return Ok((listing, version));
         }
         if !self.visiting.insert(key.clone()) {
             return Err(format!("Circular package dependency at {name} {version}").into());
@@ -316,9 +397,10 @@ impl Installer {
         if let Some(temp) = staging {
             fs::rename(temp.path(), &destination)?;
         }
+        self.remember_aliases(&listing)?;
         self.visiting.remove(&key);
         self.installed.insert(key);
-        Ok(version.clone())
+        Ok((listing, version))
     }
 }
 
@@ -348,15 +430,21 @@ fn install(name: Option<&str>) -> Result<()> {
     }
     let mut installer = Installer::new(root);
     if let Some(name) = name {
-        let version = installer.ensure(name, None)?;
+        let (listing, version) = installer.ensure(name, None)?;
+        let canonical = &listing.name;
         let path = project.unwrap_or_else(|| cwd.join("vedic.toml"));
-        if deps.get(name) != Some(&version) {
+        if deps.get(canonical) != Some(&version)
+            || listing.aliases.iter().any(|alias| deps.contains_key(alias))
+        {
             let table = doc
                 .entry("dependencies")
                 .or_insert(Item::Table(Table::new()))
                 .as_table_like_mut()
                 .unwrap();
-            table.insert(name, value(version.to_string()));
+            for alias in &listing.aliases {
+                table.remove(alias);
+            }
+            table.insert(canonical, value(version.to_string()));
             let mut output =
                 NamedTempFile::new_in(path.parent().ok_or("Invalid project directory")?)?;
             if path.try_exists()? {
