@@ -59,8 +59,7 @@ pub fn check_name(name: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "Invalid package name '{name}'. Use an ASCII or NFC Devanagari name from the Vedic \
-             package index."
+            "Invalid package name '{name}'. Use a name from the Vedic package index."
         ))
     }
 }
