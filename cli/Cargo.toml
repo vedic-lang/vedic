@@ -13,7 +13,7 @@ package-index-test = []
 tempfile = "3"
 fs2 = "0.4"
 semver = "1"
-toml_edit = "0.22"
+toml_edit = "0.25"
 vedic-core = { path = "../core" }
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 regex = "1"
