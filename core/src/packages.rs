@@ -8,6 +8,9 @@ use std::path::PathBuf;
 
 use semver::Version;
 use toml_edit::DocumentMut;
+use unicode_normalization::is_nfc;
+
+pub const ALIAS_DIR: &str = ".aliases";
 
 // Windows reserves these names even with a file extension.
 pub fn reserved_filename(component: &str) -> bool {
@@ -31,18 +34,46 @@ pub fn reserved_filename(component: &str) -> bool {
         })
 }
 
+fn devanagari_letter(c: char) -> bool {
+    matches!(c, '\u{0904}'..='\u{0939}' | '\u{0960}'..='\u{0961}' | '\u{0972}'..='\u{097f}')
+}
+
 pub fn check_name(name: &str) -> Result<(), String> {
-    let mut bytes = name.bytes();
-    if name.len() <= 64
+    let ascii = name.len() <= 64
         && !reserved_filename(name)
-        && bytes.next().is_some_and(|b| b.is_ascii_lowercase())
-        && bytes.all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-    {
+        && name.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
+    let devanagari = name.chars().count() <= 64
+        && is_nfc(name)
+        && name.split('-').all(|word| {
+            let mut chars = word.chars();
+            chars.next().is_some_and(devanagari_letter)
+                && chars.all(|c| {
+                    devanagari_letter(c)
+                        || matches!(c, '\u{0900}'..='\u{0903}' | '\u{093a}'..='\u{094d}' | '\u{0951}'..='\u{0957}' | '\u{0962}'..='\u{0963}' | '\u{0966}'..='\u{096f}' | '0'..='9')
+                })
+        });
+    if ascii || devanagari {
         Ok(())
     } else {
         Err(format!(
             "Invalid package name '{name}'. Use a name from the Vedic package index."
         ))
+    }
+}
+
+pub fn installed_alias(root: &Path, name: &str) -> Result<Option<String>, String> {
+    check_name(name)?;
+    let path = root.join(ALIAS_DIR).join(name);
+    match fs::read_to_string(&path) {
+        Ok(canonical) => {
+            check_name(&canonical)?;
+            Ok(Some(canonical))
+        }
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{}: {error}", path.display())),
     }
 }
 
@@ -107,11 +138,26 @@ pub fn package_entry(from: &Path, name: &str) -> Result<PathBuf, String> {
     let hint = format!("Run 'vedic install {name}' in your project");
     let manifest = manifest_path(from)?.ok_or_else(|| format!("No vedic.toml found. {hint}"))?;
     let deps = dependencies(&read_manifest(&manifest)?)?;
-    let version = deps
-        .get(name)
-        .ok_or_else(|| format!("{name} is missing from {}. {hint}", manifest.display()))?;
-    let entry = store()?
-        .join(name)
+    let root = store()?;
+    let canonical = installed_alias(&root, name)?.unwrap_or_else(|| name.to_owned());
+    let mut version = deps.get(&canonical).or_else(|| deps.get(name));
+    if version.is_none() {
+        for (dependency, pin) in &deps {
+            if installed_alias(&root, dependency)?.as_deref() == Some(canonical.as_str()) {
+                if version.is_some_and(|previous| previous != pin) {
+                    return Err(format!(
+                        "Conflicting versions of {canonical} in {}",
+                        manifest.display()
+                    ));
+                }
+                version = Some(pin);
+            }
+        }
+    }
+    let version =
+        version.ok_or_else(|| format!("{name} is missing from {}. {hint}", manifest.display()))?;
+    let entry = root
+        .join(canonical)
         .join(version.to_string())
         .join("lib.ved");
     if !entry.is_file() {

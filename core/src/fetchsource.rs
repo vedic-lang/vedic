@@ -23,7 +23,10 @@ impl<'sc> Sourcecode<'sc> {
 
 pub fn import_path(source: &str, specifier: &str) -> Result<PathBuf, String> {
     let directory = Path::new(source).parent().unwrap_or(Path::new("."));
-    match specifier.strip_prefix("pkg:") {
+    match specifier
+        .strip_prefix("संग्रह:")
+        .or_else(|| specifier.strip_prefix("pkg:"))
+    {
         #[cfg(not(target_arch = "wasm32"))]
         Some(name) => crate::packages::package_entry(directory, name),
         #[cfg(target_arch = "wasm32")]

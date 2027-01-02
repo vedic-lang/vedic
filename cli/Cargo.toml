@@ -17,6 +17,7 @@ toml_edit = "0.22"
 vedic-core = { path = "../core" }
 ureq = { version = "3", default-features = false, features = ["rustls", "platform-verifier"] }
 regex = "1"
+percent-encoding = "2"
 
 [target.'cfg(windows)'.build-dependencies]
 winres = "0.1"

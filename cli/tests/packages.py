@@ -91,18 +91,18 @@ class Packages(unittest.TestCase):
         )
         return self.git(p, "rev-parse", "HEAD")
 
-    def library(self, name, code, deps=""):
-        p = self.repo(name, f"example/{name}")
+    def library(self, name, code, deps="", repo_name=None):
+        p = self.repo(name, f"example/{repo_name or name}")
         (p / "vedic.toml").write_text(
             f'[package]\nname = "{name}"\nversion = "1.0.0"\n{deps}', encoding="utf-8"
         )
         (p / "lib.ved").write_text(code, encoding="utf-8")
         return p
 
-    def publish(self, name, revision, version="1.0.0"):
+    def publish(self, name, revision, version="1.0.0", repo_name=None):
         entry = self.index / "v1/packages" / f"{name}.toml"
         if not entry.exists():
-            entry.write_text(f'repository = "example/{name}"\n[releases]\n')
+            entry.write_text(f'repository = "example/{repo_name or name}"\n[releases]\n')
         with entry.open("a") as f:
             f.write(f'"{version}" = "{revision}"\n')
 
@@ -159,6 +159,52 @@ class Packages(unittest.TestCase):
         self.assertTrue((self.store / "ganita/2.0.0/lib.ved").is_file())
         self.assertIn('ganita = "2.0.0"', self.manifest.read_text())
         self.assertEqual((other / "vedic.toml").read_text(), text)
+
+    def test_devanagari_alias_install_and_offline_import(self):
+        lib = self.library("ganita", "सूत्र वर्ग(क) { फल क * क; }")
+        self.publish("ganita", self.commit(lib))
+        entries = self.index / "v1/packages"
+        canonical = entries / "ganita.toml"
+        canonical.write_text(
+            'aliases = ["गणित"]\n' + canonical.read_text(), encoding="utf-8"
+        )
+        (entries / "गणित.toml").write_text('canonical = "ganita"\n')
+
+        self.cli("install", "गणित")
+        pin = self.manifest.read_text(encoding="utf-8")
+        self.assertIn('ganita = "1.0.0"', pin)
+        self.assertTrue((self.store / "ganita/1.0.0/lib.ved").is_file())
+        self.assertFalse((self.store / "गणित").exists())
+        self.cli("install", "ganita")
+        self.assertEqual(self.manifest.read_text(encoding="utf-8"), pin)
+
+        self.env["VEDIC_INSTALL"] = str(self.root / "restored")
+        self.cli("install")
+        self.env["VEDIC_TEST_INDEX_ADDR"] = "127.0.0.1:1"
+        for specifier in ("संग्रह:गणित", "pkg:गणित", "संग्रह:ganita", "pkg:ganita"):
+            with self.subTest(specifier=specifier):
+                main = self.project / "main.ved"
+                main.write_text(f'आवाहन "{specifier}";\nवद(वर्ग(७));', encoding="utf-8")
+                self.assertEqual(self.cli(main).stdout.strip(), "४९")
+
+    def test_canonical_devanagari_name(self):
+        lib = self.library("उदाहरण", "सूत्र वर्ग(क) { फल क * क; }", repo_name="demo")
+        self.publish("उदाहरण", self.commit(lib), repo_name="demo")
+        self.cli("install", "उदाहरण")
+        self.assertIn('"उदाहरण" = "1.0.0"', self.manifest.read_text(encoding="utf-8"))
+        main = self.project / "main.ved"
+        main.write_text('आवाहन "संग्रह:उदाहरण";\nवद(वर्ग(७));', encoding="utf-8")
+        self.assertEqual(self.cli(main).stdout.strip(), "४९")
+
+    def test_reject_unconfirmed_alias_and_invalid_unicode_names(self):
+        self.publish("ganita", self.commit(self.library("ganita", "")))
+        entries = self.index / "v1/packages"
+        (entries / "गणित.toml").write_text('canonical = "ganita"\n')
+        self.assertIn("does not declare", self.cli("install", "गणित", status=1).stderr)
+        for name in ("गणित/काल", "गणितx", "क़ला", "गणित-", "१गणित"):
+            with self.subTest(name=name):
+                self.assertIn("Invalid package name", self.cli("install", name, status=64).stderr)
+        self.assertFalse(self.manifest.exists())
 
     def test_reject_unlisted_sources_and_incomplete_installs(self):
         broken = self.library("broken", "", '[dependencies]\nunknown = "1.0.0"\n')
