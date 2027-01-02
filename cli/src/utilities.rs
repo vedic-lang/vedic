@@ -104,6 +104,7 @@ fn cli_aadhaar() -> Aadhaar {
     aadhaar.prarambha();
     crate::filesystem::register(&mut aadhaar);
     crate::system::register(&mut aadhaar);
+    crate::text::register(&mut aadhaar);
     aadhaar
 }
 

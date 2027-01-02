@@ -3,6 +3,7 @@ mod filesystem;
 mod formatter;
 mod install;
 mod system;
+mod text;
 mod utilities;
 
 /// Discription : Command Line Tool Functionlity.
