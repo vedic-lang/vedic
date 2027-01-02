@@ -1,5 +1,4 @@
 use regex::Regex;
-
 use vedic_core::aadhaar::Aadhaar;
 use vedic_core::dosasucana::Dosa;
 use vedic_core::moolsutra::MoolSutra;
