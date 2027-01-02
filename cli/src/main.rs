@@ -1,4 +1,5 @@
 use std::env;
+mod filesystem;
 mod formatter;
 mod install;
 mod utilities;

@@ -86,8 +86,7 @@ pub fn run_file(path: &str) {
             }
         };
 
-        let mut aadhaar = Aadhaar::new();
-        aadhaar.prarambha();
+        let mut aadhaar = cli_aadhaar();
         if let Err(dosa) = aadhaar.vyakhyati(sc) {
             match dosa {
                 Dosa::SagkalanaKaleDosa => process::exit(65),
@@ -100,9 +99,15 @@ pub fn run_file(path: &str) {
     }
 }
 
-pub fn repl() {
+fn cli_aadhaar() -> Aadhaar {
     let mut aadhaar = Aadhaar::new();
     aadhaar.prarambha();
+    crate::filesystem::register(&mut aadhaar);
+    aadhaar
+}
+
+pub fn repl() {
+    let mut aadhaar = cli_aadhaar();
     println!(
         "Welcome to Vedic v{}
 REPL session

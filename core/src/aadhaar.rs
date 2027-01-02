@@ -138,7 +138,8 @@ impl Aadhaar {
         }
     }
 
-    fn define_mool(&mut self, name: &str, mool: MoolSutra) {
+    /// Register a native function in this interpreter's global scope.
+    pub fn define_mool(&mut self, name: &str, mool: MoolSutra) {
         let name = self.gc.intern(name.to_owned());
         self.vaishvik.set(name, Mulya::MoolSutra(mool));
     }
