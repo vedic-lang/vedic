@@ -2,11 +2,19 @@ use std::env;
 mod filesystem;
 mod formatter;
 mod install;
+mod system;
 mod utilities;
 
 /// Discription : Command Line Tool Functionlity.
 fn main() {
-    let args: Vec<String> = env::args().collect();
+    let args: Vec<String> = env::args_os()
+        .map(|arg| {
+            arg.into_string().unwrap_or_else(|_| {
+                eprintln!("CLI arguments must be valid Unicode.");
+                std::process::exit(64);
+            })
+        })
+        .collect();
 
     if args.len() > 1 {
         match args[1].as_str() {
