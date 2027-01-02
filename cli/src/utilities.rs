@@ -103,6 +103,7 @@ fn cli_aadhaar() -> Aadhaar {
     let mut aadhaar = Aadhaar::new();
     aadhaar.prarambha();
     crate::filesystem::register(&mut aadhaar);
+    crate::system::register(&mut aadhaar);
     aadhaar
 }
 
